@@ -1,0 +1,231 @@
+{
+  "name": "Sales Coordinator CRM — Lead Automation",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-website",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1111111-1111-4111-8111-111111111111",
+      "name": "Webhook · Website Form",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-640, -120],
+      "webhookId": "lead-website"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-ads",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a2222222-2222-4222-8222-222222222222",
+      "name": "Webhook · Meta/Google Ads",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-640, 140],
+      "webhookId": "lead-ads"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-messaging",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a3333333-3333-4333-8333-333333333333",
+      "name": "Webhook · WhatsApp/Email",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-640, 400],
+      "webhookId": "lead-messaging"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "f001", "name": "fullName", "value": "={{ $json.body.name || $json.body.full_name || '' }}", "type": "string" },
+            { "id": "f002", "name": "email", "value": "={{ $json.body.email || '' }}", "type": "string" },
+            { "id": "f003", "name": "phone", "value": "={{ $json.body.phone || '' }}", "type": "string" },
+            { "id": "f004", "name": "message", "value": "={{ $json.body.message || '' }}", "type": "string" },
+            { "id": "f005", "name": "source", "value": "website", "type": "string" },
+            { "id": "f006", "name": "campaign", "value": "={{ $json.body.campaign || $json.body.page || 'website-form' }}", "type": "string" },
+            { "id": "f007", "name": "receivedAt", "value": "={{ $now.toISO() }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1111111-1111-4111-8111-111111111111",
+      "name": "Normalize · Website",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-360, -120]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "f001", "name": "fullName", "value": "={{ $json.body.full_name || $json.body.name || '' }}", "type": "string" },
+            { "id": "f002", "name": "email", "value": "={{ $json.body.email || '' }}", "type": "string" },
+            { "id": "f003", "name": "phone", "value": "={{ $json.body.phone_number || $json.body.phone || '' }}", "type": "string" },
+            { "id": "f004", "name": "message", "value": "={{ $json.body.message || '' }}", "type": "string" },
+            { "id": "f005", "name": "source", "value": "={{ $json.body.platform || 'meta_ads' }}", "type": "string" },
+            { "id": "f006", "name": "campaign", "value": "={{ $json.body.campaign_name || $json.body.adset_name || 'paid-ads' }}", "type": "string" },
+            { "id": "f007", "name": "receivedAt", "value": "={{ $now.toISO() }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2222222-2222-4222-8222-222222222222",
+      "name": "Normalize · Ads",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-360, 140]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "f001", "name": "fullName", "value": "={{ $json.body.name || $json.body.profile_name || '' }}", "type": "string" },
+            { "id": "f002", "name": "email", "value": "={{ $json.body.email || '' }}", "type": "string" },
+            { "id": "f003", "name": "phone", "value": "={{ $json.body.from || $json.body.phone || '' }}", "type": "string" },
+            { "id": "f004", "name": "message", "value": "={{ $json.body.text || $json.body.message || '' }}", "type": "string" },
+            { "id": "f005", "name": "source", "value": "={{ $json.body.channel || 'whatsapp' }}", "type": "string" },
+            { "id": "f006", "name": "campaign", "value": "inbound-message", "type": "string" },
+            { "id": "f007", "name": "receivedAt", "value": "={{ $now.toISO() }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b3333333-3333-4333-8333-333333333333",
+      "name": "Normalize · Messaging",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-360, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CRM_BASE_URL }}/api/leads",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.CRM_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fullName: $json.fullName, email: $json.email, phone: $json.phone, message: $json.message, source: $json.source, campaign: $json.campaign, receivedAt: $json.receivedAt }) }}",
+        "options": {}
+      },
+      "id": "c1111111-1111-4111-8111-111111111111",
+      "name": "Save Lead to CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-60, 140]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.NOTIFY_FROM_EMAIL }}",
+        "toEmail": "={{ $env.SALES_TEAM_EMAIL }}",
+        "subject": "=New lead · {{ $json.source }} · {{ $json.fullName }}",
+        "emailFormat": "html",
+        "html": "=<h3>New lead received</h3>\n<table cellpadding=\"6\" style=\"border-collapse:collapse\">\n<tr><td><b>Name</b></td><td>{{ $json.fullName }}</td></tr>\n<tr><td><b>Email</b></td><td>{{ $json.email }}</td></tr>\n<tr><td><b>Phone</b></td><td>{{ $json.phone }}</td></tr>\n<tr><td><b>Source</b></td><td>{{ $json.source }}</td></tr>\n<tr><td><b>Campaign</b></td><td>{{ $json.campaign }}</td></tr>\n<tr><td><b>Message</b></td><td>{{ $json.message }}</td></tr>\n<tr><td><b>Received</b></td><td>{{ $json.receivedAt }}</td></tr>\n</table>",
+        "options": {}
+      },
+      "id": "d1111111-1111-4111-8111-111111111111",
+      "name": "Notify Sales Team",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-email",
+              "leftValue": "={{ $json.email }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e1111111-1111-4111-8111-111111111111",
+      "name": "Has Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [240, 240]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.NOTIFY_FROM_EMAIL }}",
+        "toEmail": "={{ $json.email }}",
+        "subject": "Thanks for reaching out — Sales Coordinator",
+        "emailFormat": "html",
+        "html": "=<p>Hi {{ $json.fullName || 'there' }},</p>\n<p>Thanks for your interest. We've received your enquiry and a member of our sales team will be in touch shortly.</p>\n<p>Best regards,<br/>Sales Coordinator Team</p>",
+        "options": {}
+      },
+      "id": "e2222222-2222-4222-8222-222222222222",
+      "name": "Auto-Reply to Lead",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [520, 240]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'received', source: $json.source }) }}",
+        "options": {}
+      },
+      "id": "f1111111-1111-4111-8111-111111111111",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [240, 460]
+    }
+  ],
+  "connections": {
+    "Webhook · Website Form": {
+      "main": [[{ "node": "Normalize · Website", "type": "main", "index": 0 }]]
+    },
+    "Webhook · Meta/Google Ads": {
+      "main": [[{ "node": "Normalize · Ads", "type": "main", "index": 0 }]]
+    },
+    "Webhook · WhatsApp/Email": {
+      "main": [[{ "node": "Normalize · Messaging", "type": "main", "index": 0 }]]
+    },
+    "Normalize · Website": {
+      "main": [[{ "node": "Save Lead to CRM", "type": "main", "index": 0 }]]
+    },
+    "Normalize · Ads": {
+      "main": [[{ "node": "Save Lead to CRM", "type": "main", "index": 0 }]]
+    },
+    "Normalize · Messaging": {
+      "main": [[{ "node": "Save Lead to CRM", "type": "main", "index": 0 }]]
+    },
+    "Save Lead to CRM": {
+      "main": [[
+        { "node": "Notify Sales Team", "type": "main", "index": 0 },
+        { "node": "Has Email?", "type": "main", "index": 0 },
+        { "node": "Respond OK", "type": "main", "index": 0 }
+      ]]
+    },
+    "Has Email?": {
+      "main": [[{ "node": "Auto-Reply to Lead", "type": "main", "index": 0 }], []]
+    }
+  },
+  "pinData": {}
+}

@@ -1,0 +1,118 @@
+{
+  "name": "Lead Capture → Google Sheet + Localhost Server",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": { "item": [ { "mode": "everyMinute" } ] },
+        "simple": false,
+        "filters": { "q": "is:unread newer_than:1d" },
+        "options": { "downloadAttachments": false }
+      },
+      "id": "gmail-trigger",
+      "name": "Gmail Trigger (New Lead Email)",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "credentials": {
+        "gmailOAuth2": { "id": "GMAIL_CRED_ID", "name": "Gmail account (tescodigitals26@gmail.com)" }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse lead details from the incoming Gmail message.\n// Handles BOTH a JSON body AND structured 'Label: value' lines.\n\nconst item = $input.first().json;\nconst raw = (item.text || item.snippet || item.html || '').toString();\nconst subject = item.subject || '';\nconst fromAddr = (item.from && item.from.value && item.from.value[0] && item.from.value[0].address) || item.from || '';\n\nlet lead = { name: '', email: '', phone: '', company: '', message: '' };\n\n// 1) Try JSON payload inside the body\ntry {\n  const jsonMatch = raw.match(/\\{[\\s\\S]*\\}/);\n  if (jsonMatch) {\n    const p = JSON.parse(jsonMatch[0]);\n    lead.name    = p.name || p.fullName || lead.name;\n    lead.email   = p.email || lead.email;\n    lead.phone   = p.phone || p.mobile || lead.phone;\n    lead.company = p.company || p.organisation || lead.company;\n    lead.message = p.message || p.notes || lead.message;\n  }\n} catch (e) {}\n\n// 2) Regex fallback for 'Label: value' style emails\nconst grab = (labels) => {\n  for (const l of labels) {\n    const re = new RegExp(l + '\\\\s*[:\\\\-]\\\\s*(.+)', 'i');\n    const m = raw.match(re);\n    if (m) return m[1].trim();\n  }\n  return '';\n};\nif (!lead.name)    lead.name    = grab(['name','full name','lead name']);\nif (!lead.email)   lead.email   = grab(['email','e-mail','mail']);\nif (!lead.phone)   lead.phone   = grab(['phone','mobile','contact','number']);\nif (!lead.company) lead.company = grab(['company','organisation','organization']);\nif (!lead.message) lead.message = grab(['message','notes','enquiry','inquiry']);\n\n// 3) Last-resort email extraction\nif (!lead.email) {\n  const em = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/);\n  if (em) lead.email = em[0];\n}\n\nreturn [{ json: { ...lead, source: 'email', sender: fromAddr, subject: subject, receivedAt: new Date().toISOString() } }];"
+      },
+      "id": "parse-lead",
+      "name": "Parse Lead Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false },
+          "conditions": [
+            {
+              "id": "has-email",
+              "leftValue": "={{ $json.email }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "validate-lead",
+      "name": "Valid Lead? (has email)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "GOOGLE_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Leads", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Received At": "={{ $json.receivedAt }}",
+            "Name": "={{ $json.name }}",
+            "Email": "={{ $json.email }}",
+            "Phone": "={{ $json.phone }}",
+            "Company": "={{ $json.company }}",
+            "Message": "={{ $json.message }}",
+            "Sender": "={{ $json.sender }}",
+            "Subject": "={{ $json.subject }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "google-sheets",
+      "name": "Save to Google Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [940, 200],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "GOOGLE_SHEETS_CRED_ID", "name": "Google Sheets account" }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3000/api/leads",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [ { "name": "Content-Type", "value": "application/json" } ] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "localhost-server",
+      "name": "POST to Localhost Server",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 400]
+    }
+  ],
+  "connections": {
+    "Gmail Trigger (New Lead Email)": {
+      "main": [ [ { "node": "Parse Lead Fields", "type": "main", "index": 0 } ] ]
+    },
+    "Parse Lead Fields": {
+      "main": [ [ { "node": "Valid Lead? (has email)", "type": "main", "index": 0 } ] ]
+    },
+    "Valid Lead? (has email)": {
+      "main": [
+        [
+          { "node": "Save to Google Sheet", "type": "main", "index": 0 },
+          { "node": "POST to Localhost Server", "type": "main", "index": 0 }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {},
+  "active": false
+}

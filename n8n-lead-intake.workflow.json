@@ -1,0 +1,81 @@
+{
+  "name": "Social Leads → Coordinator CRM",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "fb-trigger-0001",
+      "name": "Facebook Lead Ads Trigger",
+      "type": "n8n-nodes-base.facebookLeadAdsTrigger",
+      "typeVersion": 1,
+      "position": [240, 220],
+      "notes": "Connect your Facebook account, select the Page and lead form."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PUBLIC_URL/api/leads/intake",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "3365b7eeab445045673deb819bf5876b72b4b7766e780f67cb1a0c9ed1a57bf5" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"fullName\": \"{{ $json.full_name || $json.field_data?.full_name || '' }}\", \"email\": \"{{ $json.email || $json.field_data?.email || '' }}\", \"phone\": \"{{ $json.phone_number || $json.field_data?.phone_number || '' }}\", \"message\": \"{{ $json.message || '' }}\", \"source\": \"meta_ads\", \"campaign\": \"{{ $json.ad_name || $json.campaign_name || '' }}\", \"receivedAt\": \"{{ $json.created_time || $now }}\" }",
+        "options": {}
+      },
+      "id": "fb-http-0001",
+      "name": "Send to CRM (Facebook/Instagram)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [560, 220]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "social-lead",
+        "options": {}
+      },
+      "id": "wh-trigger-0001",
+      "name": "Universal Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 480],
+      "webhookId": "social-lead",
+      "notes": "Point LinkedIn / Google / Website / WhatsApp (via Zapier/Make or direct POST) at this URL. Sender must include a 'source' field."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PUBLIC_URL/api/leads/intake",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "3365b7eeab445045673deb819bf5876b72b4b7766e780f67cb1a0c9ed1a57bf5" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"fullName\": \"{{ $json.body.name || $json.body.fullName || '' }}\", \"email\": \"{{ $json.body.email || '' }}\", \"phone\": \"{{ $json.body.phone || '' }}\", \"message\": \"{{ $json.body.message || '' }}\", \"source\": \"{{ $json.body.source || 'website' }}\", \"campaign\": \"{{ $json.body.campaign || '' }}\", \"receivedAt\": \"{{ $now }}\" }",
+        "options": {}
+      },
+      "id": "wh-http-0001",
+      "name": "Send to CRM (Other channels)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [560, 480]
+    }
+  ],
+  "connections": {
+    "Facebook Lead Ads Trigger": {
+      "main": [[{ "node": "Send to CRM (Facebook/Instagram)", "type": "main", "index": 0 }]]
+    },
+    "Universal Lead Webhook": {
+      "main": [[{ "node": "Send to CRM (Other channels)", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

@@ -1,0 +1,89 @@
+{
+  "name": "Sales Coordinator CRM — Email Leads",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "parameters": { "format": "resolved", "options": {} },
+      "id": "a1111111-1111-4111-8111-111111111111",
+      "name": "Email Trigger (IMAP)",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2,
+      "position": [-620, 120],
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize an incoming email into the common lead schema.\nconst item = $input.first().json;\n\nfunction firstAddress(f) {\n  if (!f) return '';\n  if (typeof f === 'string') { const m = f.match(/<([^>]+)>/); return (m ? m[1] : f).trim(); }\n  if (f.value && f.value[0]) return f.value[0].address || '';\n  if (Array.isArray(f) && f[0]) return f[0].address || '';\n  return '';\n}\nfunction nameOf(f) {\n  if (!f) return '';\n  if (typeof f === 'string') { const m = f.match(/^\\s*\"?([^\"<]+?)\"?\\s*</); return m ? m[1].trim() : ''; }\n  if (f.value && f.value[0]) return f.value[0].name || '';\n  if (Array.isArray(f) && f[0]) return f[0].name || '';\n  return '';\n}\n\nconst email = firstAddress(item.from);\nconst fullName = nameOf(item.from) || (email ? email.split('@')[0] : 'Unknown');\nconst body = (item.text || item.textAsHtml || item.html || '').toString();\nconst phoneMatch = body.match(/(\\+?\\d[\\d\\s().-]{7,}\\d)/);\n\nreturn [{\n  json: {\n    fullName,\n    email,\n    phone: phoneMatch ? phoneMatch[1].trim() : '',\n    message: (item.subject ? item.subject + ' — ' : '') + body.slice(0, 2000),\n    source: 'email',\n    campaign: 'inbound-email',\n    receivedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "b1111111-1111-4111-8111-111111111111",
+      "name": "Normalize Email → Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-340, 120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CRM_BASE_URL }}/api/leads/intake",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.CRM_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fullName: $json.fullName, email: $json.email, phone: $json.phone, message: $json.message, source: $json.source, campaign: $json.campaign, receivedAt: $json.receivedAt }) }}",
+        "options": {}
+      },
+      "id": "c1111111-1111-4111-8111-111111111111",
+      "name": "Save Lead to CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-60, 120]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.NOTIFY_FROM_EMAIL }}",
+        "toEmail": "={{ $env.SALES_TEAM_EMAIL }}",
+        "subject": "=New email lead · {{ $('Normalize Email → Lead').item.json.fullName }}",
+        "emailFormat": "html",
+        "html": "=<h3>New email lead</h3>\n<table cellpadding=\"6\" style=\"border-collapse:collapse\">\n<tr><td><b>Name</b></td><td>{{ $('Normalize Email → Lead').item.json.fullName }}</td></tr>\n<tr><td><b>Email</b></td><td>{{ $('Normalize Email → Lead').item.json.email }}</td></tr>\n<tr><td><b>Phone</b></td><td>{{ $('Normalize Email → Lead').item.json.phone }}</td></tr>\n<tr><td><b>Message</b></td><td>{{ $('Normalize Email → Lead').item.json.message }}</td></tr>\n</table>",
+        "options": {}
+      },
+      "id": "d1111111-1111-4111-8111-111111111111",
+      "name": "Notify Sales Team",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.NOTIFY_FROM_EMAIL }}",
+        "toEmail": "={{ $('Normalize Email → Lead').item.json.email }}",
+        "subject": "Thanks for reaching out — Sales Coordinator",
+        "emailFormat": "html",
+        "html": "=<p>Hi {{ $('Normalize Email → Lead').item.json.fullName || 'there' }},</p>\n<p>Thanks for your email. We've received your enquiry and a member of our sales team will be in touch shortly.</p>\n<p>Best regards,<br/>Sales Coordinator Team</p>",
+        "options": {}
+      },
+      "id": "e1111111-1111-4111-8111-111111111111",
+      "name": "Auto-Reply to Lead",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [220, 240]
+    }
+  ],
+  "connections": {
+    "Email Trigger (IMAP)": { "main": [[{ "node": "Normalize Email → Lead", "type": "main", "index": 0 }]] },
+    "Normalize Email → Lead": {
+      "main": [[
+        { "node": "Save Lead to CRM", "type": "main", "index": 0 },
+        { "node": "Notify Sales Team", "type": "main", "index": 0 },
+        { "node": "Auto-Reply to Lead", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "pinData": {}
+}
